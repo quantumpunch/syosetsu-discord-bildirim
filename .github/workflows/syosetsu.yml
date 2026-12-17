@@ -1,0 +1,39 @@
+name: Syosetsu bölüm kontrolü
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"  # 15 dakikada bir (GitHub birkaç dakika geciktirebilir)
+  workflow_dispatch:         # Actions sekmesinden elle çalıştırma
+
+permissions:
+  contents: write            # state.json'u geri kaydetmek için
+
+concurrency:
+  group: syosetsu-notify
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Yeni bölümleri kontrol et
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python syosetsu_notify.py
+
+      - name: state.json'u kaydet
+        run: |
+          if ! git diff --quiet -- state.json || [ -n "$(git ls-files --others -- state.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state.json
+            git commit -m "Bölüm durumunu güncelle"
+            git push
+          fi
